@@ -38,6 +38,17 @@ enum Device {
             new long[] {74466L, 2415919104L, 9529458688L},
             new long[] {16_500_000_000L, 6_400_000_000L, 10_000_000L, 10_000_000L, 300_000_000L},
             55_000_000_000L, 1398f / 2034f, 1398),
+    /** iPhone 18 Pro Max (V64AP, t8160/): iOS 27.2.1 (24B156), laid out as the phone's.
+    */
+    IPHONE18PM("iPhone19,3", "iPhone 18 Pro Max", "iPhone", "iOS", "27.2.1", "24B156", null,
+            "https://updates.cdn-apple.com/2026FallFCS/72981b11-802f-4be1-8345-01eecd9908fe/"
+                    + "iPhone19,2,iPhone19,3,iPhone19,7_27.2.1_24B156_Restore.ipsw",
+            13722853603L,
+            new String[] {"Firmware/all_flash/DeviceTree.v64ap.im4p", "141-68953-112.dmg.aea", "141-68931-116.dmg.aea"},
+            new long[] {69166L, 9529458688L, 2415919104L},
+            new long[] {64_000_000_000L, 4_000_000_000L, 10_000_000L, 10_000_000L, 300_000_000L},
+            50_000_000_000L, 1320f, / 2868f, 460),
+    /**
     /** Apple Watch Series 9, 41 mm. Its firmware has no OS cryptex: the shared cache is on the System volume. */
     WATCH("Watch7,1", "Apple Watch Series 9", "Apple Watch", "watchOS", "27.2", "24S118", "watch",
             "https://updates.cdn-apple.com/2026FallFCS/fullrestores/142-48899/8300757E-0764-4393-ACB8-F3B486BF7D19/"

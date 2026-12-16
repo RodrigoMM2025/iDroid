@@ -308,6 +308,16 @@ var duoFills = map[string][]byte{
 	"board-id":                u32(0x0E),
 }
 
+// What differs on an iPhone 18 Pro Max (iPhone19,3, V64AP).
+var iphone18pmFills = map[string][]byte{
+	"serial-number":           []byte("F2L38941V64A\x00"),
+	"mlb-serial-number":       []byte("C02736401J9V64A1B\x00"),
+	"model-number":            []byte("MJW44\x00"),
+	"regulatory-model-number": []byte("A3473\x00"),
+	"chip-id":                 u32(0x8160),
+	"board-id":                u32(0x0C),
+}
+
 var deviceFills map[string][]byte
 var deviceAdded map[string][]kv
 
@@ -425,6 +435,9 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 	}
 	if cstr(m) == duoDevice {
 		deviceFills = duoFills
+	}
+	if cstr(m) == iphone18pmdevice {
+		deviceFills = iphone18pmFills
 	}
 	tree := dtToNodes(dt, id)
 	// Only services the kernel implements (or that are harmless when present) are published:

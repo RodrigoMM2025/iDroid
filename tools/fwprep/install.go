@@ -48,6 +48,7 @@ const (
 	phoneDevice = "iPhone14,7"
 	macDevice   = "MacBookAir10,1"
 	duoDevice   = "iPhone19,4"
+	iphone18pmdevice = "iPhone19,3"
 )
 
 // The firmwares install knows, by device. Device.java lists the same IPSW members.
@@ -60,6 +61,8 @@ var firmwares = map[string]firmwareSet{
 	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, "", 0, "DeviceTree.j310ap.im4p", 40079},
 	// iPhone Duo (V68AP, T8160): iOS 27.2.1 (24B91034), its own build, laid out as the phone's.
 	duoDevice: {13445557143, "141-28898-100.dmg.aea", 9529458688, "141-28400-104.dmg.aea", 2415919104, "", 0, "DeviceTree.v68ap.im4p", 74522},
+	// iPhone 18 Pro Max (V64AP, t8160): iOS 27.2.1 (24B156), laid out as the phone's.
+	iphone18pmdevice: {13722853603, "141-68953-112.dmg.aea", 9529458688, "141-68931-116.dmg.aea", 2415919104, "", 0, "DeviceTree.v64ap.im4p", 69166},
 }
 
 // members are what install reads of the firmware's IPSW, the device tree first; the

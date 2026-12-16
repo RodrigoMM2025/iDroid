@@ -29,6 +29,7 @@ var panels = map[string][3]int{
 	// iPhone Duo: the outer panel, the one the device tree's display0 (surface-type 1) and
 	// MobileGestalt's main screen describe. The inner one is panels2's.
 	"iPhone19,4": {1398, 2034, 460},
+	"iPhone19,3": {1320, 2868, 460},
 }
 
 // The second built-in panel of a device that has one, at the first one's density: an iPhone
@@ -43,12 +44,13 @@ var bootArgs = map[string]string{"iPhone19,4": "display-support=3"}
 
 // The CPU subtype of the firmwares built for another than arm64e (2): an iPhone Duo's is
 // arm64e_x1 (12), as its binaries' headers and its shared cache say.
-var cpuSubtypes = map[string]int{"iPhone19,4": 12}
+var cpuSubtypes = map[string]int{"iPhone19,4": 12, "iPhone19,3": 12}
 
 // The kernel's version string of the firmwares whose kernel is not the phone's T8110 one
 // (kernel/identity.h has that as its default), from the kernelcache of the same IPSW.
 var kernVersions = map[string]string{
 	"iPhone19,4": "Darwin Kernel Version 27.2.0: Tue Oct 13 23:50:12 PDT 2026; root:xnu-13432.52.2~7/RELEASE_ARM64_T8160",
+	"iPhone19,3": "Darwin Kernel Version 27.2.0: Tue Oct 13 23:50:12 PDT 2026; root:xnu-13432.52.2~7/RELEASE_ARM64_T8160",
 }
 
 // writeIdentity writes or removes the identity beside the registry in dir, which is
