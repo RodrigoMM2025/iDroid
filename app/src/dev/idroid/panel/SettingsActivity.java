@@ -351,7 +351,7 @@ public final class SettingsActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 37) {
             lanDetail = row(g, getString(R.string.net_lan), getString(lanSummary()), v -> manageLan());
         }
-        if (current == Device.PHONE && MainActivity.hasPip(this)) {
+        if (current.iphone() && MainActivity.hasPip(this)) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             boolean on = prefs.getBoolean(MainActivity.PIP, false);
             ui.switchRow(g, getString(R.string.settings_pip),
@@ -361,7 +361,7 @@ public final class SettingsActivity extends Activity {
                         button.post(this::render);  // (not inside the switch's own callback)
                     });
         }
-        if (current == Device.PHONE && android.os.Build.VERSION.SDK_INT >= 30) {
+        if (current.iphone() && android.os.Build.VERSION.SDK_INT >= 30) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             boolean on = prefs.getBoolean(MainActivity.NAV_BAR, false);
             ui.switchRow(g, getString(R.string.settings_nav_bar),
@@ -412,6 +412,20 @@ public final class SettingsActivity extends Activity {
                     getString(R.string.phone_pixel_perfect_detail),
                     prefs.getBoolean(PhoneDisplay.PIXEL_PERFECT, false),
                     (button, checked) -> prefs.edit().putBoolean(PhoneDisplay.PIXEL_PERFECT, checked).apply());
+        }
+        if (Device.current(this) == Device.DUO) {
+            android.content.SharedPreferences prefs = getSharedPreferences(DuoDisplay.PREFS, MODE_PRIVATE);
+            int choice = prefs.getInt(DuoDisplay.CHOICE, DuoDisplay.AUTO);
+            int[] labels = {R.string.duo_panel_auto, R.string.duo_panel_outer, R.string.duo_panel_inner};
+            LinearLayout screen = group(getString(R.string.phone_display));
+            row(screen, getString(R.string.duo_panel), getString(labels[choice]), v -> {
+                String[] names = new String[labels.length];
+                for (int i = 0; i < labels.length; i++) names[i] = getString(labels[i]);
+                ui.choose(getString(R.string.duo_panel), names, choice, which -> {
+                    prefs.edit().putInt(DuoDisplay.CHOICE, which).apply();
+                    render();
+                });
+            });
         }
         g = group(getString(R.string.panel_brightness));
         android.widget.SeekBar brightness = new android.widget.SeekBar(this);
@@ -478,8 +492,11 @@ public final class SettingsActivity extends Activity {
                     R.string.settings_turnip_help, v -> chooseTurnipMode(mode));
             ui.footer(gpu, Device.current(this).words(getString(R.string.display_next_boot)));
         }
-        if (Device.current(this) == Device.PHONE) {
-            // The features of the running iOS, apart from how it is shown.
+        if (Device.current(this).iphone()) {
+            // The features of the running iOS, apart from how it is shown. The microphone, the
+            // camera's switches and stopping on removal are the iPhone's alone: their links
+            // (MicLink, Kernel's camera, BackgroundService) serve no other device.
+            boolean phone = Device.current(this) == Device.PHONE;
             LinearLayout guest = group(null);
             row(guest, getString(R.string.nav_title), getString(R.string.nav_detail), v -> {
                 startActivity(new android.content.Intent(this, MainActivity.class)
@@ -489,29 +506,33 @@ public final class SettingsActivity extends Activity {
                                 | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
             });
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
-            ui.switchRow(guest, getString(R.string.stop_on_remove), getString(R.string.stop_on_remove_detail),
-                    prefs.getBoolean(BackgroundService.STOP_ON_REMOVE, false),
-                    (button, checked) -> prefs.edit().putBoolean(BackgroundService.STOP_ON_REMOVE, checked).apply());
+            if (phone)
+                ui.switchRow(guest, getString(R.string.stop_on_remove), getString(R.string.stop_on_remove_detail),
+                        prefs.getBoolean(BackgroundService.STOP_ON_REMOVE, false),
+                        (button, checked) -> prefs.edit().putBoolean(BackgroundService.STOP_ON_REMOVE, checked).apply());
             ui.switchRow(guest, getString(R.string.nav_button), getString(R.string.nav_button_detail),
                     prefs.getBoolean(QuickButton.ENABLED, false),
                     (button, checked) -> prefs.edit().putBoolean(QuickButton.ENABLED, checked).apply());
-            ui.switchRow(guest, getString(R.string.settings_camera), getString(R.string.settings_camera_detail),
-                    prefs.getBoolean(CameraLink.ENABLED, true),
-                    (button, checked) -> prefs.edit().putBoolean(CameraLink.ENABLED, checked).apply());
-            if (prefs.getBoolean(CameraLink.HAS_WIDE, false))
+            if (phone)
+                ui.switchRow(guest, getString(R.string.settings_camera), getString(R.string.settings_camera_detail),
+                        prefs.getBoolean(CameraLink.ENABLED, true),
+                        (button, checked) -> prefs.edit().putBoolean(CameraLink.ENABLED, checked).apply());
+            if (phone && prefs.getBoolean(CameraLink.HAS_WIDE, false))
                 ui.switchRow(guest, getString(R.string.camera_wide), getString(R.string.camera_wide_detail),
                         prefs.getBoolean(CameraLink.PREFER_WIDE, false),
                         (button, checked) -> prefs.edit().putBoolean(CameraLink.PREFER_WIDE, checked).apply());
             row(guest, getString(R.string.clip_title), getString(R.string.clip_detail), v -> GuestClipboard.menu(this));
-            boolean optedIn = MicLink.optedIn(this);
-            micEnabled = MicLink.enabled(this);
-            ui.switchRow(guest, getString(R.string.mic_input),
-                    getString(!optedIn ? R.string.mic_disabled :
-                            micEnabled ? R.string.mic_enabled : R.string.mic_revoked), optedIn,
-                    (button, checked) -> {
-                        MicLink.toggle(this, checked);
-                        button.post(this::render);
-                    });
+            if (phone) {
+                boolean optedIn = MicLink.optedIn(this);
+                micEnabled = MicLink.enabled(this);
+                ui.switchRow(guest, getString(R.string.mic_input),
+                        getString(!optedIn ? R.string.mic_disabled :
+                                micEnabled ? R.string.mic_enabled : R.string.mic_revoked), optedIn,
+                        (button, checked) -> {
+                            MicLink.toggle(this, checked);
+                            button.post(this::render);
+                        });
+            }
         }
         g = group(null);
         ui.switchRow(g, getString(R.string.settings_performance),
