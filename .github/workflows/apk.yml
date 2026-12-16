@@ -243,15 +243,27 @@ jobs:
       # alike, and only after `ios` passed. Kept parts that went between ios-kept's look and this
       # (GitHub drops old caches) leave no artifact to take either, and the download fails: run
       # it again.
-      - name: Extract iOS Metal bundles and guest assets from official release
+- name: Extract iOS Metal bundles and guest assets from official release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p build/official-apk build/gpu
+          mkdir -p build/official-apk build/gpu/bundle build/gpu/bundle-watch build/gpu/bundle-mac
           gh release download -R tiann/iDroid -p "*.apk" -O build/official.apk
           unzip -q build/official.apk "assets/*" -d build/official-apk
-          cp -r build/official-apk/assets/gpu/* build/gpu/
-          ls -la build/gpu/
+          [ -d build/official-apk/assets/gpu/reims-graphics.bundle ] && cp -R build/official-apk/assets/gpu/reims-graphics.bundle build/gpu/bundle/
+          [ -d build/official-apk/assets/gpu-watch/reims-graphics.bundle ] && cp -R build/official-apk/assets/gpu-watch/reims-graphics.bundle build/gpu/bundle-watch/
+          [ -d build/official-apk/assets/gpu-mac/reims-graphics.bundle ] && cp -R build/official-apk/assets/gpu-mac/reims-graphics.bundle build/gpu/bundle-mac/
+          [ -d build/official-apk/assets/camera ] && mkdir -p build/camera && cp -R build/official-apk/assets/camera/* build/camera/
+          [ -d build/official-apk/assets/audio ] && mkdir -p build/guest-audio && cp -R build/official-apk/assets/audio/* build/guest-audio/
+          [ -d build/official-apk/assets/audio-mac ] && mkdir -p build/guest-audio-mac && cp -R build/official-apk/assets/audio-mac/* build/guest-audio-mac/
+          if [ -d build/official-apk/assets/daemons ]; then
+            mkdir -p build/guest-installer build/guest-dns build/guest-location
+            cp -R build/official-apk/assets/daemons/* build/guest-installer/
+            [ -f build/guest-installer/idroid-dns ] && mv build/guest-installer/idroid-dns build/guest-dns/
+            [ -f build/guest-installer/idroid-location ] && mv build/guest-installer/idroid-location build/guest-location/
+          fi
+          [ -d build/official-apk/assets/share/Payload ] && mkdir -p build/guest-installer/share && cp -R build/official-apk/assets/share/Payload build/guest-installer/share/
+          ls -la build/gpu/bundle/
 
 
 
@@ -315,7 +327,7 @@ jobs:
         run: |
           scripts/build-apk.sh | tee build/apk.log
           # Every part is in it: build-apk.sh only warns about a missing one.
-          # if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
+          if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"
           NAME=iDroid-${GITHUB_REF_NAME//\//-}
           [[ "$GITHUB_REF" == refs/tags/* ]] || NAME=iDroid-$(git rev-parse --short HEAD)
