@@ -825,7 +825,7 @@ func selectCodePatches(dir string) {
 		return
 	}
 	id := fmt.Sprintf("%x", uuid)
-	if id == phoneCacheUUID {
+		if id == phoneCacheUUID {
 		activePatches = codePatches
 	} else if id == padCacheUUID {
 		for _, p := range codePatches {
@@ -834,16 +834,23 @@ func selectCodePatches(dir string) {
 			}
 		}
 	}
-	if p, ok := patchesByCache[id]; ok {
-		activePatches = p
+	if ps, ok := patchesByCache[id]; ok {
+		activePatches = ps
 		if restoreForGPUByCache[id] {
 			replaced.Lock()
 			replaced.uuid = id
 			replaced.words = map[uint64]uint32{}
 			replaced.Unlock()
 		}
+	} else if filepath.Base(mainCacheFile(dir)) == "dyld_shared_cache_arm64e_x1" {
+		activePatches = duoCodePatches
+		replaced.Lock()
+		replaced.uuid = id
+		replaced.words = map[uint64]uint32{}
+		replaced.Unlock()
 	}
 }
+
 
 // What the patches of a cache with a list of its own replaced, by address: the words that
 // were in this copy of the firmware, kept on the device beside the cache so that ikernel can
