@@ -47,7 +47,7 @@ enum Device {
             new String[] {"Firmware/all_flash/DeviceTree.v64ap.im4p", "141-68953-112.dmg.aea", "141-68931-116.dmg.aea"},
             new long[] {69166L, 9529458688L, 2415919104L},
             new long[] {64_000_000_000L, 4_000_000_000L, 10_000_000L, 10_000_000L, 300_000_000L},
-            50_000_000_000L, 1320f, / 2868f, 460),
+            50_000_000_000L, 1320f / 2868f, 460),
     /**
     /** Apple Watch Series 9, 41 mm. Its firmware has no OS cryptex: the shared cache is on the System volume. */
     WATCH("Watch7,1", "Apple Watch Series 9", "Apple Watch", "watchOS", "27.2", "24S118", "watch",
