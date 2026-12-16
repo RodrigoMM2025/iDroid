@@ -243,7 +243,7 @@ jobs:
       # alike, and only after `ios` passed. Kept parts that went between ios-kept's look and this
       # (GitHub drops old caches) leave no artifact to take either, and the download fails: run
       # it again.
-- name: Extract iOS Metal bundles and guest assets from official release
+      - name: Extract iOS Metal bundles and guest assets from official release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -264,8 +264,6 @@ jobs:
           fi
           [ -d build/official-apk/assets/share/Payload ] && mkdir -p build/guest-installer/share && cp -R build/official-apk/assets/share/Payload build/guest-installer/share/
           ls -la build/gpu/bundle/
-
-
 
       - name: GPU library
         if: steps.gpu-dist.outputs.cache-hit != 'true'
