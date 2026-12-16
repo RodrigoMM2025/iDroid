@@ -46,3 +46,4 @@ Lower-threadgroup-global-addresses-on-phi-edges.patch
 Runtime-align-narrowed-renderArea-to-at-least-64x32.patch
 Runtime-import-host-memory-non-coherently-on-PanVK-t.patch
 AIR-bind-program-scope-textures-and-samplers-as-para.patch
+Runtime-make-a-heap-texture-an-image-of-its-own-wher.patch
