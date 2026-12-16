@@ -243,25 +243,17 @@ jobs:
       # alike, and only after `ios` passed. Kept parts that went between ios-kept's look and this
       # (GitHub drops old caches) leave no artifact to take either, and the download fails: run
       # it again.
-      # - uses: actions/cache/restore@v6
-      #  id: kept
-      #  with:
-      #    path: build/ios
-      #   key: ${{ needs.ios-kept.outputs.key }}
-      # - uses: actions/download-artifact@v8
-      #  if: steps.kept.outputs.cache-hit != 'true'
-      #  with:
-      #    name: ios
-      #    path: build/ios
-      # - uses: actions/cache/save@v6
-      #  if: steps.kept.outputs.cache-hit != 'true'
-      #  with:
-      #    path: build/ios
-      #    key: ${{ needs.ios-kept.outputs.key }}
-      # - name: Camera provider, speaker driver, IPA installer, DNS bridge and Metal bundles (from ios)
-      #  run: |
-      #    tar -xf build/ios/ios.tar -C build
-      #    tar -tf build/ios/ios.tar | cut -d/ -f1-3 | sort -u
+      - name: Extract iOS Metal bundles and guest assets from official release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p build/official-apk build/gpu
+          gh release download -R tiann/iDroid -p "*.apk" -O build/official.apk
+          unzip -q build/official.apk "assets/*" -d build/official-apk
+          cp -r build/official-apk/assets/gpu/* build/gpu/
+          ls -la build/gpu/
+
+
 
       - name: GPU library
         if: steps.gpu-dist.outputs.cache-hit != 'true'
