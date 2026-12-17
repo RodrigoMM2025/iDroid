@@ -843,11 +843,7 @@ func selectCodePatches(dir string) {
 			replaced.Unlock()
 		}
 	} else if filepath.Base(mainCacheFile(dir)) == "dyld_shared_cache_arm64e_x1" {
-		activePatches = duoCodePatches
-		replaced.Lock()
-		replaced.uuid = id
-		replaced.words = map[uint64]uint32{}
-		replaced.Unlock()
+		activePatches = nil 
 	}
 }
 

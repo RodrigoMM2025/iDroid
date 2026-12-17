@@ -139,12 +139,12 @@ enum Device {
      * of the App Store's kind, and room for iDroid's own daemons, which are built for it.
      */
     boolean ios() {
-        return this == PHONE || this == PAD || this == DUO;
+        return this == PHONE || this == PAD || this == DUO || this == IPHONE18PM;
     }
 
     /** Whether the device is an iPhone: the phone's own controls (quick actions, picture in picture). */
     boolean iphone() {
-        return this == PHONE || this == DUO;
+        return this == PHONE || this == DUO || this == IPHONE18PM;
     }
 
     /** The device tree's file name (the download keeps the base name). */
