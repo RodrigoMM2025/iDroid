@@ -96,10 +96,12 @@ func prepareData(root, ikernel string, lockscreen bool) error {
 	// The glass clock can disappear when Notification Centre settles, even with
 	// software rendering. Use SpringBoard's plain time style on both surfaces.
 	prefs := map[string]any{
-    	"SBDisallowGlassTime":              false,
-   	 	"SBSystemApertureAlwaysShowKeyline": true,
-    	"SBSystemApertureShowBlankPill":     true,
-}
+		"SBDisallowGlassTime":              false,
+		"SBSystemApertureAlwaysShowKeyline": true,
+		"SBSystemApertureShowBlankPill":     true,
+	}
+	if !lockscreen {
+		prefs["SBDontLockEver"] = true
 	}
 	if err := writePlist(filepath.Join(managed, "com.apple.springboard.plist"), prefs); err != nil {
 		return err
