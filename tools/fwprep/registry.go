@@ -648,7 +648,7 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			{"OSKernelCPUType", vU32(0x0100000C)}, {"OSKernelCPUSubtype", vU32(2)},
 			{"IORegistryPlanes", vDict{{"IOService", vStr("IOService")}, {"IODeviceTree", vStr("IODeviceTree")}}}},
 		children: []*regNode{platform, tree}}
-}
+}}
 // framebufferLayers is what the framebuffer service says of its planes: one, which takes the
 // whole frame. The kernel shows one surface a swap (kernel/iokit.cpp, SwapEnd) and has no
 // second plane to put a layer on. Without it Core Animation gives a Metal layer that fills
