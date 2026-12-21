@@ -440,7 +440,6 @@ const uint64_t* generic_key() { return g_generic_key.data(); }
 void set_pacga_stubs(bool on) { g_pacga_stubs = on; }
 void set_soft_pacga(bool on) { g_soft_pacga = on; }
 bool pacga_stubs() { return (g_generic_pac || g_soft_pacga) && g_pacga_stubs; }
-bool pacga_stubs() { return g_generic_pac && g_pacga_stubs; }
 void set_x1(bool x1) {
   if (x1 && !g_x1) ILOG(kLoad, "arm64e_x1: PAuth_LR and CPA in plain forms, CSSC in islands or software");
   g_x1 = x1;
