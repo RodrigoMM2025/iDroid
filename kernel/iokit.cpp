@@ -2534,9 +2534,6 @@ void wait_failed(uint32_t id, const SwapEvent& e) {
 // the host copied the picture, with any signals it already posted removed from
 // the swap. `not_before_ns`: the time the screen is not to show the picture
 // before (0: none; kernel/frame_pace.h).
-bool present(uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool combine = false,
-             uint64_t not_before_ns = 0) {
-// the swap.
 bool present(int display, uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool combine = false) {
   using Result = gpulink::SwapResult;
   if (surface_id) g_display_surface[display].store(surface_id);
