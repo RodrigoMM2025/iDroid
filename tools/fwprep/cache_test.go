@@ -88,6 +88,42 @@ func TestPlainPauth(t *testing.T) {
 	}
 }
 
+// Encodings from the assembler (clang -march=armv9.5-a+pauth-lr+cpa).
+func TestPlainPcPauthAndCpa(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		f        func(uint32) uint32
+		in, want uint32
+	}{
+		{"pacibsppc -> pacibsp", plainPcPauth, 0xDAC1A7FE, 0xD503237F},
+		{"paciasppc -> paciasp", plainPcPauth, 0xDAC1A3FE, 0xD503233F},
+		{"pacnbibsppc -> pacibsp", plainPcPauth, 0xDAC187FE, 0xD503237F},
+		{"pacib171615 -> pacib1716", plainPcPauth, 0xDAC18FFE, 0xD503215F},
+		{"autia171615 -> autia1716", plainPcPauth, 0xDAC1BBFE, 0xD503219F},
+		{"autiasppc . -> autiasp", plainPcPauth, 0xF380001F, 0xD50323BF},
+		{"autibsppc label -> autibsp", plainPcPauth, 0xF3A0045F, 0xD50323FF},
+		{"autibsppcr x7 -> autibsp", plainPcPauth, 0xDAC194FE, 0xD50323FF},
+		{"retabsppc label -> ret", plainPcPauth, 0x5520039F, insnRet},
+		{"retabsppcr x9 -> ret", plainPcPauth, 0xD65F0FE9, insnRet},
+		{"pacibsp: left", plainPcPauth, 0xD503237F, 0},
+		{"retab: plainPauth's", plainPcPauth, insnRetab, 0},
+		{"pacia x9, x13: not this one's", plainPcPauth, 0xDAC101A9, 0},
+		{"addpt x1, x2, x3, lsl #2 -> add uxtx", plainCpa, 0x9A032841, 0x8B236841},
+		{"addpt sp, sp, x3 -> add sp, sp, x3", plainCpa, 0x9A0323FF, 0x8B2363FF},
+		{"subpt x9, x20, x13, lsl #3 -> sub uxtx", plainCpa, 0xDA0D2E89, 0xCB2D6E89},
+		{"addpt x9, x8, x20, lsl #6 -> add lsl", plainCpa, 0x9A143909, 0x8B141909},
+		{"addpt sp, x8, x20, lsl #6: no ADD takes it", plainCpa, 0x9A14391F, 0},
+		{"maddpt -> madd", plainCpa, 0x9B631041, 0x9B031041},
+		{"msubpt -> msub", plainCpa, 0x9B639041, 0x9B039041},
+		{"madd: left", plainCpa, 0x9B031041, 0},
+		{"adc x1, x2, x3: left", plainCpa, 0x9A030041, 0},
+	} {
+		if got := c.f(c.in); got != c.want {
+			t.Errorf("%s: %#08x -> %#08x, want %#08x", c.name, c.in, got, c.want)
+		}
+	}
+}
+
 // One image in an executable mapping, named name (LC_ID_DYLIB): a retab and a pacia in its
 // __text, data that looks like a pacia in its __const.
 func pauthImage(name string) ([]byte, mapping) {
@@ -538,67 +574,6 @@ func TestPhonePatchesAreTheIPhonesAlone(t *testing.T) {
 	}
 }
 
-func TestMacIconIndexUpgrade(t *testing.T) {
-	old := activePatches
-	defer func() { activePatches = old }()
-	root := t.TempDir()
-	write := func(rel string, data []byte) {
-		t.Helper()
-		p := filepath.Join(root, rel)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, data, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("System/Library/CoreServices/SystemVersion.plist", []byte(`<plist version="1.0"><dict><key>ProductName</key><string>macOS</string></dict></plist>`))
-	const stamp = "System/Library/Caches/idroid/cache-patches.version"
-	const cache = "System/Library/dyld/dyld_shared_cache_arm64e"
-	write(stamp, []byte("mac-4\n"))
-	header := make([]byte, 0x2000)
-	write(cache, header)
-	const icons = "private/var/folders/ab/user/C/com.apple.iconservices/"
-	const store = "Library/Caches/com.apple.iconservices.store/kept.isdata"
-	write(icons+"store.index", []byte("stale"))
-	write(icons+"__cache_info__", []byte("kept"))
-	write(store, []byte("kept"))
-	if err := refreshMacCachePatches(root); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(root, icons+"store.index")); err != nil {
-		t.Fatalf("unrelated cache lost its index: %v", err)
-	}
-
-	// The matching cache may already be patched by cache -patch-only.
-	write(stamp, []byte("mac-4\n"))
-	uuid, _ := hex.DecodeString("c208f2eb29b03d9eba5645fd90e37b16")
-	copy(header, "dyld_v1  arm64e")
-	copy(header[0x58:], uuid)
-	le.PutUint32(header[0x10:], 0x100)
-	le.PutUint32(header[0x14:], 1)
-	le.PutUint64(header[0x100:], macNativeGlyphAddr&^0xfff)
-	le.PutUint64(header[0x108:], 0x1000)
-	le.PutUint64(header[0x110:], 0x1000)
-	le.PutUint32(header[0x1000+(macNativeGlyphAddr&0xfff):], 0x5280001A)
-	write(cache, header)
-	if err := refreshMacCachePatches(root); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(root, icons+"store.index")); !os.IsNotExist(err) {
-		t.Fatalf("stale index still present: %v", err)
-	}
-	write(icons+"store.index", []byte("kept"))
-	if err := refreshMacCachePatches(root); err != nil {
-		t.Fatal(err)
-	}
-	for _, rel := range []string{icons + "store.index", icons + "__cache_info__", store} {
-		if got, err := os.ReadFile(filepath.Join(root, rel)); err != nil || string(got) != "kept" {
-			t.Errorf("lost %s after second boot: %q, %v", rel, got, err)
-		}
-	}
-}
-
 func TestMacCodePatchesAppliedAndNotRestored(t *testing.T) {
 	old := activePatches
 	defer func() {
@@ -691,7 +666,7 @@ func TestPhoneAndPadDisplayPatches(t *testing.T) {
 		if found := slices.ContainsFunc(activePatches, func(p codePatch) bool { return p.addr == 0x1A88B49DC }); found != (uuid != unknown) {
 			t.Errorf("cache %s selected snapshot gamut patch: %t", uuid, found)
 		}
-		for _, addr := range []uint64{0x18BFF7CAC, 0x18C07A738, 0x227045778, 0x2270457B8, 0x1C5B15168, layeredIconPC} {
+		for _, addr := range []uint64{0x18BFF7CAC, 0x18C07A738, 0x227045778, 0x2270457B8, 0x1C5B15168} {
 			found := slices.ContainsFunc(activePatches, func(p codePatch) bool { return p.addr == addr })
 			if found != (uuid == phoneCacheUUID) {
 				t.Errorf("cache %s selected patch %#x: %t", uuid, addr, found)
@@ -735,8 +710,6 @@ func TestCPUOverlay(t *testing.T) {
 		{cpuSubcache: ".36", addr: 0x10040, sum: hex.EncodeToString(sum[:]), words: []uint32{0x11110000}},
 		{cpuSubcache: ".17", padCPU: true, addr: 0x30040, sum: hex.EncodeToString(sum[:]), words: []uint32{0x22220000}},
 		{cpuSubcache: ".28", cpuApp: true, addr: 0x40040, sum: hex.EncodeToString(sum[:]), words: []uint32{0x33330000}},
-		{cpuSubcache: ".36", always: true, padCPU: true, addr: 0x10040, sum: hex.EncodeToString(sum[:]), words: []uint32{0x44440000}},
-		{cpuSubcache: ".44", always: true, addr: 0x50040, sum: hex.EncodeToString(sum[:]), words: []uint32{0x55550000}},
 	}
 	activePatches = codePatches
 	unchanged := slices.Clone(b)
@@ -744,8 +717,6 @@ func TestCPUOverlay(t *testing.T) {
 		t.Fatal("CPU-only change reached the shared cache")
 	}
 	write(main+".36", b)
-	le.PutUint64(unchanged[0x40:], 0x50000)
-	write(main+".44", unchanged)
 	le.PutUint64(unchanged[0x40:], 0x40000)
 	write(main+".28", unchanged)
 	le.PutUint64(unchanged[0x40:], 0x30000)
@@ -771,10 +742,6 @@ func TestCPUOverlay(t *testing.T) {
 		if err != nil || string(got) != "uuid "+phoneCacheUUID+"\n40040 33330000\nend\n" {
 			t.Fatalf("bad CPU app file %q, %v", got, err)
 		}
-		got, err = os.ReadFile(filepath.Join(dir, alwaysFile))
-		if err != nil || string(got) != "uuid "+phoneCacheUUID+"\n10040 44440000\n50040 55550000\nend\n" {
-			t.Fatalf("bad always file %q, %v", got, err)
-		}
 	}
 	write(main+".17", b)
 	if saveCPUOverlay(dir) == nil {
@@ -792,15 +759,6 @@ func TestCPUOverlay(t *testing.T) {
 	if _, err := os.Stat(apps); !os.IsNotExist(err) {
 		t.Fatal("stale CPU app overlay remains")
 	}
-	// A phone-only always patch must be checked on updates, but never on the pad.
-	le.PutUint64(b[0x40:], 0x50000)
-	write(main+".44", b)
-	if saveCPUFile(main, dir, phoneCacheUUID, alwaysFile) == nil {
-		t.Fatal("accepted changed phone-only code")
-	}
-	if _, err := os.Stat(filepath.Join(dir, alwaysFile)); !os.IsNotExist(err) {
-		t.Fatal("stale always overlay remains")
-	}
 	id, _ = hex.DecodeString(padCacheUUID)
 	copy(header[0x58:], id)
 	write(main, header)
@@ -813,9 +771,6 @@ func TestCPUOverlay(t *testing.T) {
 	if _, err := os.Stat(apps); !os.IsNotExist(err) {
 		t.Fatal("app overlay written for pad UUID")
 	}
-	if got, err := os.ReadFile(filepath.Join(dir, alwaysFile)); err != nil || string(got) != "uuid "+padCacheUUID+"\n10040 44440000\nend\n" {
-		t.Fatalf("pad must get the always patches verified for it: %q, %v", got, err)
-	}
 	le.PutUint64(b[0x40:], 0x30000)
 	write(main+".17", b)
 	if saveCPUOverlay(dir) == nil {
@@ -823,34 +778,6 @@ func TestCPUOverlay(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("stale pad CPU overlay remains")
-	}
-}
-
-// Each overlay file must fit within ikernel's apply_cache_words limit (64 words, 4 KiB)
-// and have no duplicate target addresses.
-func TestOverlayWordLimits(t *testing.T) {
-	const maxOverlayWords = 64
-	seen := map[string]map[uint64]bool{}
-	for _, p := range codePatches {
-		if p.cpuSubcache == "" {
-			continue
-		}
-		file := overlayFile(p)
-		if seen[file] == nil {
-			seen[file] = map[uint64]bool{}
-		}
-		for i := range p.words {
-			a := p.addr + 4*uint64(i)
-			if seen[file][a] {
-				t.Errorf("%s: duplicate patch word at %#x", file, a)
-			}
-			seen[file][a] = true
-		}
-	}
-	for file, addrs := range seen {
-		if len(addrs) > maxOverlayWords {
-			t.Errorf("%s has %d words, exceeds ikernel's %d-word overlay limit", file, len(addrs), maxOverlayWords)
-		}
 	}
 }
 
@@ -1007,62 +934,32 @@ func TestRefreshSoftPacga(t *testing.T) {
 	}
 }
 
-func TestRefreshSoftPacgaMacOS(t *testing.T) {
-	const pacgaInsn, udfInsn = 0x9AC23020, 0x8820
-	const macFoundation = "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation"
-	root := t.TempDir()
-	// Real SystemVersion.plist so isMac(root) returns true through the production jobCmd path.
-	svDir := filepath.Join(root, "System/Library/CoreServices")
-	if err := os.MkdirAll(svDir, 0o755); err != nil {
+// A cache prepared anew (cache -from into a prepared directory) gets islands of its own: the
+// file of the ones made for the files it replaces goes with them.
+func TestCloneCacheDropsIslands(t *testing.T) {
+	src, dir := t.TempDir(), t.TempDir()
+	for _, name := range []string{"dyld_shared_cache_arm64e_x1", "dyld_shared_cache_arm64e_x1.01"} {
+		if err := os.WriteFile(filepath.Join(src, name), []byte("new "+name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("old "+name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, islandFile), []byte("old islands"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sv := `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>ProductName</key><string>macOS</string></dict></plist>`
-	if err := os.WriteFile(filepath.Join(svDir, "SystemVersion.plist"), []byte(sv), 0o644); err != nil {
+	if err := cloneCache(src, dir); err != nil {
 		t.Fatal(err)
 	}
-	if !isMac(root) {
-		t.Fatalf("isMac(%q) = false, want true", root)
+	if fileExists(filepath.Join(dir, islandFile)) {
+		t.Error("the islands of the replaced cache are still there")
 	}
-	dir := filepath.Join(root, "System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if b, err := os.ReadFile(filepath.Join(dir, "dyld_shared_cache_arm64e_x1.01")); err != nil || string(b) != "new dyld_shared_cache_arm64e_x1.01" {
+		t.Errorf("subcache = %q, %v; want the new one", b, err)
+	}
+	// And again, with no islands there: nothing to remove is no error.
+	if err := cloneCache(src, dir); err != nil {
 		t.Fatal(err)
-	}
-	b, m := pauthImage(macFoundation)
-	copy(b, "dyld_v1  arm64e")
-	binary.LittleEndian.PutUint32(b[0x10:], 0x100)
-	binary.LittleEndian.PutUint32(b[0x14:], 1)
-	binary.LittleEndian.PutUint32(b[0x18:], 0x200)
-	binary.LittleEndian.PutUint32(b[0x1c:], 1)
-	binary.LittleEndian.PutUint64(b[0x100:], m.addr)
-	binary.LittleEndian.PutUint64(b[0x108:], m.size)
-	binary.LittleEndian.PutUint64(b[0x110:], m.foff)
-	binary.LittleEndian.PutUint32(b[0x11c:], m.initp)
-	binary.LittleEndian.PutUint64(b[0x200:], m.addr)
-	binary.LittleEndian.PutUint32(b[0x218:], 0x400)
-	copy(b[0x400:], macFoundation+"\x00")
-	binary.LittleEndian.PutUint32(b[m.foff+0x1000:], pacgaInsn)
-	cachePath := filepath.Join(dir, "dyld_shared_cache_arm64e")
-	if err := os.WriteFile(cachePath, b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// Run through the production macOS jobCmd path with an injected differing-core probe.
-	oldProbe := pacgaProbe
-	pacgaProbe = func() []coreCode { return []coreCode{{0, 1 << 32, false}, {1, 2 << 32, false}} }
-	defer func() { pacgaProbe = oldProbe }()
-	if err := jobCmd([]string{"-root", root}); err != nil {
-		t.Fatalf("jobCmd on macOS root: %v", err)
-	}
-	gotBuf, err := os.ReadFile(cachePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := binary.LittleEndian.Uint32(gotBuf[m.foff+0x1000:]); got != udfInsn {
-		t.Fatalf("macOS Foundation PACGA = %#08x, want %#08x", got, udfInsn)
-	}
-	stamp := filepath.Join(root, "System/Library/Caches/idroid/soft-pacga.version")
-	if sb, err := os.ReadFile(stamp); err != nil || string(sb) != softPacgaVersion {
-		t.Fatalf("stamp %q, %v", sb, err)
 	}
 }

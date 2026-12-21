@@ -30,13 +30,6 @@ const (
 	deviceTreeSize = 51568
 )
 
-// The App cryptex (Cryptex1,AppOS in the IPSW's BuildManifest): Safari's settings pane and
-// its daemons. The iPad's IPSW has the same image.
-const (
-	appCryptexImage = "141-08824-252.dmg"
-	appCryptexSize  = 16777216
-)
-
 // A device's firmware: its IPSW and the members of it install reads. A watch has no OS
 // cryptex: its shared cache is on the System volume.
 type firmwareSet struct {
@@ -45,7 +38,7 @@ type firmwareSet struct {
 	systemSize      uint64
 	cryptexImage    string // "" when the firmware has none
 	cryptexSize     uint64
-	appCryptexImage string // "" when the firmware has none (Safari's App cryptex)
+	appCryptexImage string // "" when the firmware has none (macOS Safari App cryptex)
 	appCryptexSize  uint64
 	deviceTree      string
 	deviceTreeSize  uint64
@@ -55,19 +48,21 @@ const (
 	phoneDevice = "iPhone14,7"
 	macDevice   = "MacBookAir10,1"
 	duoDevice   = "iPhone19,4"
+	iphone18pmdevice = "iPhone19,3"
 )
 
 // The firmwares install knows, by device. Device.java lists the same IPSW members.
 var firmwares = map[string]firmwareSet{
-	phoneDevice: {ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, appCryptexImage, appCryptexSize, deviceTree, deviceTreeSize},
+	phoneDevice: {ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, "", 0, deviceTree, deviceTreeSize},
 	"Watch7,1":  {5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "", 0, "DeviceTree.n207sap.im4p", 39613},
 	// MacBook Air (M1): macOS 27.2.1 (26B131).
 	macDevice: {25595954706, "141-12228-174.dmg.aea", 11274289152, "141-12293-176.dmg.aea", 2415919104, "141-12233-179.dmg", 54525952, "DeviceTree.j313ap.im4p", 43208},
 	// iPad mini (6th generation), Wi-Fi: iPadOS 27.2.1 (24B156), laid out as the phone's.
-	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, appCryptexImage, appCryptexSize, "DeviceTree.j310ap.im4p", 40079},
 	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, "", 0, "DeviceTree.j310ap.im4p", 40079},
 	// iPhone Duo (V68AP, T8160): iOS 27.2.1 (24B91034), its own build, laid out as the phone's.
 	duoDevice: {13445557143, "141-28898-100.dmg.aea", 9529458688, "141-28400-104.dmg.aea", 2415919104, "", 0, "DeviceTree.v68ap.im4p", 74522},
+	// iPhone 18 Pro Max (V64AP, t8160): iOS 27.2.1 (24B156), laid out as the phone's.
+	iphone18pmdevice: {13722853603, "141-68953-112.dmg.aea", 9529458688, "141-68931-116.dmg.aea", 2415919104, "", 0, "DeviceTree.v64ap.im4p", 69166},
 }
 
 // members are what install reads of the firmware's IPSW, the device tree first; the
@@ -264,17 +259,8 @@ func install(args []string) error {
 			if err != nil {
 				return err
 			}
-			// Where the System volume's System/Cryptexes/App points: on the phone and the
-			// iPad a link the volume has, which without this dangles, and with it
-			// System/Library/PreferenceBundles/MobileSafariSettings.bundle (issue #3163).
-			appCryptexRoot := filepath.Join(*root, "private/preboot/Cryptexes/App")
-			if *device == macDevice {
-				appCryptexRoot = filepath.Join(*root, "System/Volumes/Preboot/Cryptexes/App")
-			}
-			// No progress of its own: it is in the cryptex step, whose count the OS cryptex
-			// has just brought to its end, and a second count from zero would take the
-			// app's bar back. The image is small beside it.
-			err = extract(im, "", appCryptexRoot, extractOptions{}, nil)
+			appCryptexRoot := filepath.Join(*root, "System/Volumes/Preboot/Cryptexes/App")
+			err = extract(im, "", appCryptexRoot, extractOptions{}, progressBytes)
 			im.Close()
 			if err != nil {
 				return fmt.Errorf("App cryptex: %w", err)
@@ -300,9 +286,6 @@ func install(args []string) error {
 	}
 
 	step("registry")
-	if _, err := ensureDeviceIdentity(*root); err != nil {
-		return fmt.Errorf("device identity: %w", err)
-	}
 	treePath := img(fw.deviceTree)
 	if *local {
 		treePath += ".local"
@@ -317,7 +300,7 @@ func install(args []string) error {
 			return fmt.Errorf("macOS data volume: %w", err)
 		}
 	} else {
-		if err := prepareData(*root, *ikernel, false, "no"); err != nil {
+		if err := prepareData(*root, *ikernel, false); err != nil {
 			return fmt.Errorf("data volume: %w", err)
 		}
 	}

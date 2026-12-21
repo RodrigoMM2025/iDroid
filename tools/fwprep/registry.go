@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"flag"
 	"fmt"
 	"hash/fnv"
@@ -15,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/blacktop/lzfse-cgo"
-	"golang.org/x/sys/unix"
 )
 
 // The IOKit registry ikernel serves (System/Library/Caches/idroid/registry.bin): the
@@ -310,6 +308,16 @@ var duoFills = map[string][]byte{
 	"board-id":                u32(0x0E),
 }
 
+// What differs on an iPhone 18 Pro Max (iPhone19,3, V64AP).
+var iphone18pmFills = map[string][]byte{
+	"serial-number":           []byte("F2L38941V64A\x00"),
+	"mlb-serial-number":       []byte("C02736401J9V64A1B\x00"),
+	"model-number":            []byte("MJW44\x00"),
+	"regulatory-model-number": []byte("A3473\x00"),
+	"chip-id":                 u32(0x8160),
+	"board-id":                u32(0x0C),
+}
+
 var deviceFills map[string][]byte
 var deviceAdded map[string][]kv
 
@@ -415,11 +423,7 @@ func cameraServices(id *ids) []*regNode {
 }
 
 func buildRegistry(dt *dtNode, camera bool) *regNode {
-	return buildRegistryWithIdentity(dt, camera, nil)
-}
-
-func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *regNode {
-		id := &ids{0x100000100}
+	id := &ids{0x100000100}
 	deviceFills, deviceAdded = nil, phoneAdded
 	m, _ := dt.prop("model")
 	watch := strings.HasPrefix(cstr(m), "Watch")
@@ -429,8 +433,6 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	if strings.HasPrefix(cstr(m), "iPad") {
 		deviceFills, deviceAdded = padFills, padAdded()
 	}
-	if devID != nil {
-		deviceFills = applyIdentityFills(deviceFills, devID)
 	if cstr(m) == duoDevice {
 		deviceFills = duoFills
 	}
@@ -528,7 +530,7 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	if !watch {
 		services = append(services, stylusService(id))
 		services = append(services, motionServices(id)...)
-		services = append(services, ringerService(id), keyboardService(id), gamepadService(id), mouseService(id), lightService(id))
+		services = append(services, ringerService(id))
 	}
 	// An iPhone Duo's hinge: the angle service, the sensor page's hinge angle (0xE4), whose
 	// hinge angle events CoreMotion's angle notifier (in SpringBoard) copies and is sent. Fed
@@ -627,19 +629,10 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	if c, ok := dt.prop("compatible"); ok && len(c) > 1 {
 		compatible, board = c, cstr(c)
 	}
-	platformSerial := cstr(fills["serial-number"])
-	if s, ok := deviceFills["serial-number"]; ok {
-		platformSerial = cstr(s)
-	}
-	platformUUID := "6B0E3C9A-1D27-4F2A-9C11-D27A00000001"
-	if devID != nil {
-		platformSerial = devID.Serial
-		platformUUID = devID.UUID
-	}
 	platform := &regNode{name: board, class: "AppleARMPE",
 		chain: []string{"AppleARMPE", "IOPlatformExpert", "IOService", "IORegistryEntry", "OSObject"}, planes: 1, id: id.take(),
-		props: vDict{{"IOPlatformSerialNumber", vStr(platformSerial)},
-			{"IOPlatformUUID", vStr(platformUUID)},
+		props: vDict{{"IOPlatformSerialNumber", vStr("F2LXJ0NN0D27")},
+			{"IOPlatformUUID", vStr("6B0E3C9A-1D27-4F2A-9C11-D27A00000001")},
 			{"model", vData(model)}, {"compatible", vData(compatible)},
 			{"IOPolledInterface", vStr("")}},
 		children: services}
@@ -648,7 +641,8 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			{"OSKernelCPUType", vU32(0x0100000C)}, {"OSKernelCPUSubtype", vU32(2)},
 			{"IORegistryPlanes", vDict{{"IOService", vStr("IOService")}, {"IODeviceTree", vStr("IODeviceTree")}}}},
 		children: []*regNode{platform, tree}}
-}}
+}
+
 // framebufferLayers is what the framebuffer service says of its planes: one, which takes the
 // whole frame. The kernel shows one surface a swap (kernel/iokit.cpp, SwapEnd) and has no
 // second plane to put a layer on. Without it Core Animation gives a Metal layer that fills
@@ -775,85 +769,12 @@ func motionServices(id *ids) []*regNode {
 		hidService(id, "orientation", "Device Orientation", 0x20, 0x8A, nil)}
 }
 
-// The ambient light sensor, on the AOP's page and usage (0xFF00, 4), fed by the host's light
-// sensor. CoreBrightness takes it for a colour sensor by its ALSSensorType (8, 9 or 11): its
-// events then carry the light's XYZ (Y in lux), which True Tone adapts the white point to.
-func lightService(id *ids) *regNode {
-	return hidService(id, "als", "ALS", 0xFF00, 0x04, vDict{{"ALSSensorType", vNum(9)}})
-}
-
 // The ring/silent switch: a telephony device whose Ringer key (0x2E) is down at ring. At start
 // backboardd asks the built-in telephony device for the key, and without one it takes the
 // switch for at silent: the ringer's HUD showed silent mode, on every boot. The kernel
 // answers with the host's ringer mode.
 func ringerService(id *ids) *regNode {
 	return hidService(id, "ringer", "Ringer", 0x0B, 0x01, nil)
-}
-
-// Template for each external keyboard slot (iokit.cpp, add_devices). A keyboard
-// service that says it is enabled by an event (as a Smart
-// Keyboard's does) has backboardd read KeyboardEnabled whenever it sends a Keyboard Power key,
-// and iOS keeps its software keyboard to the times it is off. The kernel answers for the
-// property and sends the key when the host's keyboards come and go.
-func keyboardService(id *ids) *regNode {
-	return hidService(id, "keyboard", "Keyboard", 0x01, 0x06, vDict{
-		{"Built-In", vBool(false)}, {"Transport", vStr("USB")}, {"CountryCode", vNum(0)}, {"StandardType", vNum(0)},
-		{"KeyboardEnabledByEvent", vBool(true)}, {"KeyboardEnabled", vBool(false)},
-		{"KeyboardEnabledEvent", vDict{{"EventType", vNum(3)}, {"UsagePage", vNum(0x07)}, {"Usage", vNum(0x66)}}}})
-}
-
-// The host's game controller, as an extended MFi gamepad: GameController takes a HID service
-// for one by these properties (the ones the MFi personality and IOHIDEventDriver give a
-// gamepad) and its elements, which have to be those of a gamepad with two sticks: the
-// generic desktop's X, Y, Z and Rz and directional pad, the first ten buttons (A, B, X, Y,
-// L1, R1, L2, R2, the sticks' buttons) and the consumer page's Home, Menu (AC Exit),
-// Options (AC Properties) and Share (Record). These are keys on the gamepad itself,
-// not on the phone's consumer-control service. One template for all controller slots.
-func gamepadService(id *ids) *regNode {
-	element := func(page, usage uint64) value {
-		return vDict{{"UsagePage", vNum(page)}, {"Usage", vNum(usage)}}
-	}
-	elements := vArray{}
-	for _, u := range []uint64{0x30, 0x31, 0x32, 0x35, 0x90, 0x91, 0x92, 0x93} {
-		elements = append(elements, element(0x01, u))
-	}
-	for u := uint64(1); u <= 10; u++ {
-		elements = append(elements, element(0x09, u))
-	}
-	keys := vArray{}
-	for _, u := range []uint64{0x223, 0x204, 0x209, 0xb2} {
-		keys = append(keys, element(0x0C, u))
-	}
-	return hidService(id, "gamepad", "Game Controller", 0x01, 0x05, vDict{
-		{"Built-In", vBool(false)}, {"Transport", vStr("Bluetooth")}, {"Authenticated", vBool(true)},
-		{"GameControllerSupport", vBool(true)}, {"GameControllerCategory", vStr("mfi")}, {"GameControllerType", vNum(1)},
-		{"Keyboard", vDict{{"Elements", keys}}},
-		{"GameControllerPointer", vDict{{"Elements", elements}}}})
-}
-
-// Template for each external mouse. The Mouse application collection contains a
-// physical Pointer collection. Wheel and AC Pan are elements, not usage pairs.
-func mouseService(id *ids) *regNode {
-	element := func(page, usage uint64, relative bool) value {
-		return vDict{{"UsagePage", vNum(page)}, {"Usage", vNum(usage)}, {"IsRelative", vBool(relative)}}
-	}
-	pointer := vArray{element(1, 0x30, true), element(1, 0x31, true)} // X, Y
-	for button := uint64(1); button <= 8; button++ {
-		pointer = append(pointer, element(9, button, false))
-	}
-	scroll := vArray{element(1, 0x38, true), element(0x0C, 0x238, true)}
-	return hidService(id, "mouse", "Mouse", 1, 2, vDict{
-		{"Built-In", vBool(false)}, {"Transport", vStr("USB")},
-		{"DeviceUsagePairs", vArray{
-			vDict{{"DeviceUsagePage", vNum(1)}, {"DeviceUsage", vNum(2)}},
-			vDict{{"DeviceUsagePage", vNum(1)}, {"DeviceUsage", vNum(1)}}}},
-		{"RelativePointer", vDict{{"Elements", pointer}}}, {"Scroll", vDict{{"Elements", scroll}}},
-		{"SupportedHIDEventMask", vNum(1<<17 | 1<<6)}, // pointer and scroll
-		{"HIDPointerButtonCount", vU32(8)},
-		{"HIDPointerAccelerationType", vStr("HIDMouseAcceleration")},
-		{"HIDScrollAccelerationType", vStr("HIDMouseScrollAcceleration")},
-		// IOHIDEventService's default resolutions in 16.16 fixed point.
-		{"HIDPointerResolution", vU32(400 << 16)}, {"HIDScrollResolution", vU32(9 << 16)}})
 }
 
 func (s *ser) bytes(b []byte) {
@@ -955,7 +876,7 @@ func makeRegistry(devicetree, out string, camera bool) error {
 
 // Bump whenever what buildRegistry makes changes: a root made before is made again at its
 // next boot (refreshRegistry).
-const registryVersion = "14\n"
+const registryVersion = "8\n"
 
 // The same for what buildRegistry makes of a watch's tree alone, so that a change there makes
 // the watches' registries again and leaves the phones' (which keep no tree to make one from
@@ -966,7 +887,7 @@ const watchRegistryVersion = "3.2\n"
 const macRegistryVersion = "mac-5\n"
 
 // And of an iPad's tree.
-const padRegistryVersion = "pad-5\n"
+const padRegistryVersion = "2\n"
 
 // And of an iPhone Duo's.
 const duoRegistryVersion = "duo-1\n"
@@ -997,7 +918,7 @@ const (
 // refreshRegistry makes the root's registry again when an older fwprep made it, or when
 // registry.bin is missing or corrupt (e.g. zero-filled after a host crash while its tiny
 // stamp survived): from the kept device tree, from a downloaded tree, or by updating the
-// synthetic services in place.
+// battery service in place.
 func refreshRegistry(root, tree string) (bool, error) {
 	dir := filepath.Join(root, registryDir)
 	stamp, err := os.ReadFile(filepath.Join(dir, registryStamp))
@@ -1011,7 +932,7 @@ func refreshRegistry(root, tree string) (bool, error) {
 		if regOK && string(stamp) == stampFor(dt) {
 			return false, nil
 		}
-		return true, writeRegistry(root, dir, dt, nil)
+		return true, writeRegistry(dir, dt, nil)
 	}
 	if regOK && err == nil && string(stamp) == registryVersion {
 		return false, nil
@@ -1026,7 +947,7 @@ func refreshRegistry(root, tree string) (bool, error) {
 		return false, fmt.Errorf("registry.bin is missing or invalid (%w) and no device tree is available", regErr)
 	}
 	switch string(stamp) {
-	case "", "1\n", "2\n", "3\n", "4\n", "5\n", "6\n", "7\n", "8\n", "9\n", "10\n", "11\n", "12\n", "13\n":
+	case "", "1\n", "2\n", "3\n", "4\n", "5\n", "6\n", "7\n":
 		return true, migrateRegistry(dir)
 	default:
 		return false, fmt.Errorf("cannot migrate registry version %q without its device tree", stamp)
@@ -1044,10 +965,10 @@ func installRegistry(root, tree string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	return writeRegistry(root, dir, dt, raw)
+	return writeRegistry(dir, dt, raw)
 }
 
-func writeRegistry(root, dir string, dt *dtNode, keepTree []byte) error {
+func writeRegistry(dir string, dt *dtNode, keepTree []byte) error {
 	if keepTree != nil {
 		if err := writeFileAtomic(filepath.Join(dir, registryTree), keepTree); err != nil {
 			return err
@@ -1056,15 +977,11 @@ func writeRegistry(root, dir string, dt *dtNode, keepTree []byte) error {
 	if err := writeIdentity(dir, dt); err != nil {
 		return err
 	}
-	devID, err := loadDeviceIdentity(root)
-	if err != nil && !errors.Is(err, errMalformedDeviceIdentity) {
-		return fmt.Errorf("device identity: %w", err)
-	}
 	var reg *regNode
 	if isMacTree(dt) {
-		reg = buildMacRegistryWithIdentity(dt, devID)
+		reg = buildMacRegistry(dt)
 	} else {
-		reg = buildRegistryWithIdentity(dt, false, devID)
+		reg = buildRegistry(dt, false)
 	}
 	return writeRegistryAndStamp(dir, nodeValue(reg), stampFor(dt))
 }
@@ -1081,10 +998,6 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 func writeFileAtomicMode(path string, data []byte, mode os.FileMode) error {
-	return writeFileAtomicWithXattrs(path, data, mode, nil)
-}
-
-func writeFileAtomicWithXattrs(path string, data []byte, mode os.FileMode, xattrs map[string][]byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
@@ -1093,13 +1006,6 @@ func writeFileAtomicWithXattrs(path string, data []byte, mode os.FileMode, xattr
 	if err := tmp.Chmod(mode); err != nil {
 		tmp.Close()
 		return err
-	}
-	for name, val := range xattrs {
-		if err := unix.Fsetxattr(int(tmp.Fd()), name, val, 0); err != nil &&
-			err != unix.ENOTSUP && err != unix.EOPNOTSUPP && err != unix.ENOSYS {
-			tmp.Close()
-			return err
-		}
 	}
 	_, writeErr := tmp.Write(data)
 	var syncErr error
