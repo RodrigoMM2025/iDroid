@@ -2467,7 +2467,6 @@ bool prepare_picture(uint32_t swap_id, uint32_t surface_id, hostlink::Picture* p
   }
   uint32_t w = static_cast<uint32_t>(lay.width), h = static_cast<uint32_t>(lay.height);
   const bool rgba16f = lay.pixel_format == 0x52476841 && lay.bytes_per_element == 8;  // RGhA
-  if (!valid_picture_layout(lay)) {
   // A colour plane of 10-bit extended-range BGR and a plane of 8-bit alpha (the iPhone
   // Duo's compositor draws its framebuffers so on the GPU): the panel link reads the first.
   const iosurface::Plane& colour = lay.planes[0];
@@ -2496,7 +2495,7 @@ bool prepare_picture(uint32_t swap_id, uint32_t surface_id, hostlink::Picture* p
   if (xr && !said_before(0x10B1A9E000000000ull | lay.pixel_format))
     logf("framebuffer: surface %u is two planes (format %08x), the panel link reads the colour one (%ux%u, %llu a row)",
          surface_id, lay.pixel_format, w, h, static_cast<unsigned long long>(stride));
-  *picture = {static_cast<const uint8_t*>(base) + first, w, h, stride, rgba16f, xr};
+  *picture = {static_cast<const uint8_t*>(base) + first, w, h, stride, rgba16f};
   return true;
 }
 
