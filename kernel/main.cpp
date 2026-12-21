@@ -172,19 +172,6 @@ int main(int argc, char** argv) {
         if (n == 3 && ppi >= 120 && ppi <= 1000) iokit::g_panel_ppi = ppi;
       }
     }
-    else if (!strcmp(argv[i], "--bluetooth-socket") && i + 1 < argc) bluetooth::socket_path = argv[++i];
-    else if (!strcmp(argv[i], "--panel2") && i + 1 < argc) {
-      unsigned pw = 0, ph = 0;
-      if (sscanf(argv[++i], "%ux%u", &pw, &ph) == 2 && pw >= 320 && pw <= 4096 && ph >= 320 && ph <= 4096) {
-        iokit::g_panel2_width = pw;
-        iokit::g_panel2_height = ph;
-      }
-    }
-    else if (!strcmp(argv[i], "--battery-socket") && i + 1 < argc) battery_socket = argv[++i];
-    else if (!strcmp(argv[i], "--touch-rotate") && i + 1 < argc) {
-      const int deg = atoi(argv[++i]);
-      if (deg == 0 || deg == 90 || deg == 180 || deg == 270) iokit::g_touch_rotate = deg;
-    }
     else if (!strcmp(argv[i], "--torch-socket") && i + 1 < argc) torch_socket = argv[++i];
     else if (!strcmp(argv[i], "--wifi-socket") && i + 1 < argc) wifi_socket = argv[++i];
     else if ((!strcmp(argv[i], "--keyboard") || !strcmp(argv[i], "--mouse") || !strcmp(argv[i], "--gamepad")) &&
