@@ -419,7 +419,7 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 }
 
 func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *regNode {
-	id := &ids{0x100000100}
+	id := &ids{0x100000100}}
 	deviceFills, deviceAdded = nil, phoneAdded
 	m, _ := dt.prop("model")
 	watch := strings.HasPrefix(cstr(m), "Watch")
@@ -433,6 +433,9 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		deviceFills = applyIdentityFills(deviceFills, devID)
 	if cstr(m) == duoDevice {
 		deviceFills = duoFills
+	}
+	if cstr(m) == iphone18pmdevice {
+		deviceFills = iphone18pmFills
 	}
 	tree := dtToNodes(dt, id)
 	// Only services the kernel implements (or that are harmless when present) are published:
@@ -645,7 +648,6 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			{"OSKernelCPUType", vU32(0x0100000C)}, {"OSKernelCPUSubtype", vU32(2)},
 			{"IORegistryPlanes", vDict{{"IOService", vStr("IOService")}, {"IODeviceTree", vStr("IODeviceTree")}}}},
 		children: []*regNode{platform, tree}}
-}
 
 // framebufferLayers is what the framebuffer service says of its planes: one, which takes the
 // whole frame. The kernel shows one surface a swap (kernel/iokit.cpp, SwapEnd) and has no
